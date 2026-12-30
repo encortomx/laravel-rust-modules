@@ -76,27 +76,26 @@ fn a_module_with_an_unreadable_manifest_keeps_its_name() {
 
     assert_eq!(affairs.name(), "StudentAffairs");
     assert_eq!(affairs.snake_name(), "student_affairs");
-    assert!(affairs.is_enabled());
 }
 
 #[test]
-fn modules_missing_from_the_statuses_file_are_enabled() {
+fn modules_missing_from_the_statuses_file_are_disabled() {
     let dir = std::env::temp_dir().join(format!("laravel-modules-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let file = dir.join("modules_statuses.json");
 
     let mut statuses = Statuses::read(&file).unwrap();
-    assert!(statuses.is_enabled("Students"));
+    assert!(!statuses.is_enabled("Students"));
 
-    statuses.set("Students", false);
+    statuses.set("Students", true);
     statuses.write(&file).unwrap();
 
     let statuses = Statuses::read(&file).unwrap();
-    assert!(!statuses.is_enabled("Students"));
-    assert!(statuses.is_enabled("Institution"));
+    assert!(statuses.is_enabled("Students"));
+    assert!(!statuses.is_enabled("Institution"));
     assert_eq!(
         std::fs::read_to_string(&file).unwrap(),
-        "{\n    \"Students\": false\n}\n"
+        "{\n    \"Students\": true\n}\n"
     );
 
     std::fs::remove_dir_all(dir).unwrap();

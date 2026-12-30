@@ -118,7 +118,7 @@ macro_rules! modules {
 
         /// Register the module system and every enabled module's provider, in priority order.
         pub fn providers(providers: &mut $crate::__private::Providers) {
-            let modules = $crate::Modules::load(compiled());
+            let modules = $crate::__private::load(compiled(), ::std::env!("CARGO_MANIFEST_DIR"));
             providers.add($crate::ModulesServiceProvider::new(modules.clone()));
 
             for module in $crate::__private::booting(&modules) {
@@ -132,7 +132,7 @@ macro_rules! modules {
 
         /// Make every enabled module's seeders available to `db:seed`.
         pub fn seeders(seeders: &mut $crate::__private::Seeders) {
-            let modules = $crate::Modules::load(compiled());
+            let modules = $crate::__private::load(compiled(), ::std::env!("CARGO_MANIFEST_DIR"));
             for module in $crate::__private::booting(&modules) {
                 seeders.discover(module.crate_name());
             }
@@ -140,7 +140,7 @@ macro_rules! modules {
 
         /// Run every enabled module's default seeder, in priority order.
         pub async fn seed() -> $crate::__private::Result<()> {
-            let modules = $crate::Modules::load(compiled());
+            let modules = $crate::__private::load(compiled(), ::std::env!("CARGO_MANIFEST_DIR"));
             for module in $crate::__private::booting(&modules) {
                 $(
                     if module.name() == $module::NAME {
@@ -164,7 +164,24 @@ pub mod __private {
     pub use laravel::db::{Migrations, Seeders};
     pub use laravel::foundation::Providers;
 
-    use crate::{Module, Modules, ONLY_ENV};
+    use std::path::{Path, PathBuf};
+
+    use crate::repository::{STATUSES_FILE, env_or};
+    use crate::{Compiled, Module, Modules, ONLY_ENV};
+
+    /// Like [`Modules::load`], also looking for the statuses file in the application's folder: a
+    /// module's own tests run from the module's folder.
+    pub fn load(compiled: Vec<Compiled>, application: impl AsRef<Path>) -> Modules {
+        let file = PathBuf::from(env_or("MODULES_STATUSES_FILE", STATUSES_FILE));
+        let in_application = application.as_ref().join(&file);
+        let file = if !file.exists() && in_application.exists() {
+            in_application
+        } else {
+            file
+        };
+
+        Modules::load_from(compiled, env_or("MODULES_PATH", "Modules"), file)
+    }
 
     /// The modules `module:migrate` and friends restrict a run to, if any.
     pub fn only() -> Option<Vec<String>> {

@@ -7,8 +7,8 @@ use serde::Serialize;
 
 /// Reads and writes `modules_statuses.json`, like nwidart's `FileActivator`.
 ///
-/// A module missing from the file, or a missing file, counts as enabled. A file that can't be read
-/// or parsed is an error, so a damaged one never enables the modules it was keeping off.
+/// A module missing from the file counts as disabled, and names are matched ignoring case. A file
+/// that can't be read or parsed is an error.
 #[derive(Debug, Clone, Default)]
 pub struct Statuses(BTreeMap<String, bool>);
 
@@ -45,14 +45,21 @@ impl Statuses {
     }
 
     pub fn is_enabled(&self, module: &str) -> bool {
-        self.0.get(module).copied().unwrap_or(true)
+        let ignoring_case = || self.0.iter().find(|(name, _)| name.eq_ignore_ascii_case(module));
+
+        self.0
+            .get(module)
+            .or_else(|| ignoring_case().map(|(_, enabled)| enabled))
+            .copied()
+            .unwrap_or(false)
     }
 
     pub fn set(&mut self, module: &str, enabled: bool) {
+        self.remove(module);
         self.0.insert(module.to_owned(), enabled);
     }
 
     pub fn remove(&mut self, module: &str) {
-        self.0.remove(module);
+        self.0.retain(|name, _| !name.eq_ignore_ascii_case(module));
     }
 }

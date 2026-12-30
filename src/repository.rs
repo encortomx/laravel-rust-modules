@@ -123,6 +123,8 @@ impl Module {
     }
 }
 
+pub(crate) const STATUSES_FILE: &str = "modules_statuses.json";
+
 /// The application's modules, the counterpart of nwidart's `Module` facade.
 ///
 /// Resolve it with `Inject<Modules>`.
@@ -140,18 +142,25 @@ impl Modules {
         Self::load_from(
             compiled,
             env_or("MODULES_PATH", "Modules"),
-            env_or("MODULES_STATUSES_FILE", "modules_statuses.json"),
+            env_or("MODULES_STATUSES_FILE", STATUSES_FILE),
         )
     }
 
     /// Like [`Modules::load`], with the modules folder and statuses file given.
     ///
-    /// When the statuses file is damaged, every module is disabled and the application refuses to
-    /// boot with [`ModulesServiceProvider`](crate::ModulesServiceProvider).
+    /// When the statuses file is damaged, or missing while there are modules, every module is
+    /// disabled and the application refuses to boot with [`ModulesServiceProvider`](crate::ModulesServiceProvider).
     pub fn load_from(compiled: Vec<Compiled>, root: impl Into<PathBuf>, statuses_file: impl Into<PathBuf>) -> Self {
         let root = root.into();
         let statuses_file = statuses_file.into();
         let (statuses, statuses_error) = match Statuses::read(&statuses_file) {
+            Ok(_) if !compiled.is_empty() && !statuses_file.exists() => (
+                None,
+                Some(format!(
+                    "The module statuses file `{}` is missing. Deploy it with the application, set `MODULES_STATUSES_FILE`, or create it as `{{}}` and enable modules with `module:enable`.",
+                    statuses_file.display()
+                )),
+            ),
             Ok(statuses) => (Some(statuses), None),
             Err(error) => (None, Some(error.to_string())),
         };
@@ -304,6 +313,6 @@ impl Modules {
     }
 }
 
-fn env_or(key: &str, default: &str) -> String {
+pub(crate) fn env_or(key: &str, default: &str) -> String {
     std::env::var(key).unwrap_or_else(|_| default.to_owned())
 }
