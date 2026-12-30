@@ -108,6 +108,9 @@ pub async fn rollback(
     subpath: Option<String>,
     /// Forget migrations that can't be undone, instead of stopping.
     #[arg(long)]
+    forget: bool,
+    /// Run without asking for confirmation in production.
+    #[arg(long)]
     force: bool,
     console: &mut Console,
     config: Section<ModulesConfig>,
@@ -115,6 +118,10 @@ pub async fn rollback(
     let Some(modules) = resolve_many(&names, &config, console)? else {
         return Ok(1);
     };
+
+    if !confirmed(force, console).await? {
+        return Ok(1);
+    }
 
     let ran = ran().await?;
     let mut targets = ran_module_migrations(&modules, &ran)?;
@@ -126,7 +133,7 @@ pub async fn rollback(
         targets.retain(|target| target.batch == last);
     }
 
-    undo(targets, force, console).await
+    undo(targets, forget, console).await
 }
 
 /// Undo every migration of modules, or of every module.
@@ -136,6 +143,9 @@ pub async fn reset(
     names: Vec<String>,
     /// Forget migrations that can't be undone, instead of stopping.
     #[arg(long)]
+    forget: bool,
+    /// Run without asking for confirmation in production.
+    #[arg(long)]
     force: bool,
     console: &mut Console,
     config: Section<ModulesConfig>,
@@ -144,8 +154,12 @@ pub async fn reset(
         return Ok(1);
     };
 
+    if !confirmed(force, console).await? {
+        return Ok(1);
+    }
+
     let targets = ran_module_migrations(&modules, &ran().await?)?;
-    undo(targets, force, console).await
+    undo(targets, forget, console).await
 }
 
 /// Undo and rerun every migration of modules, or of every module.
@@ -155,6 +169,9 @@ pub async fn refresh(
     names: Vec<String>,
     /// Forget migrations that can't be undone, instead of stopping.
     #[arg(long)]
+    forget: bool,
+    /// Run without asking for confirmation in production.
+    #[arg(long)]
     force: bool,
     /// Run the modules' seeders afterwards.
     #[arg(long)]
@@ -162,7 +179,7 @@ pub async fn refresh(
     console: &mut Console,
     config: Section<ModulesConfig>,
 ) -> laravel::Result<u8> {
-    rebuild(names, force, seed, console, &config).await
+    rebuild(names, forget, force, seed, console, &config).await
 }
 
 /// Drop the tables of modules, or of every module, and run their migrations again.
@@ -172,6 +189,9 @@ pub async fn fresh(
     names: Vec<String>,
     /// Forget migrations that can't be undone, instead of stopping.
     #[arg(long)]
+    forget: bool,
+    /// Run without asking for confirmation in production.
+    #[arg(long)]
     force: bool,
     /// Run the modules' seeders afterwards.
     #[arg(long)]
@@ -179,11 +199,12 @@ pub async fn fresh(
     console: &mut Console,
     config: Section<ModulesConfig>,
 ) -> laravel::Result<u8> {
-    rebuild(names, force, seed, console, &config).await
+    rebuild(names, forget, force, seed, console, &config).await
 }
 
 async fn rebuild(
     names: Vec<String>,
+    forget: bool,
     force: bool,
     seed: bool,
     console: &mut Console,
@@ -193,17 +214,24 @@ async fn rebuild(
         return Ok(1);
     };
 
-    let targets = ran_module_migrations(&modules, &ran().await?)?;
-    if undo(targets, force, console).await? != 0 {
+    if !confirmed(force, console).await? {
         return Ok(1);
     }
 
-    if !run(&["migrate".to_owned()], &modules, &names)? {
+    let targets = ran_module_migrations(&modules, &ran().await?)?;
+    if undo(targets, forget, console).await? != 0 {
+        return Ok(1);
+    }
+
+    // Production was confirmed above, so the application's own commands must not ask again.
+    let mut args = vec!["migrate".to_owned()];
+    push_common(&mut args, None, true);
+    if !run(&args, &modules, &names)? {
         return Ok(1);
     }
 
     if seed {
-        return seed_modules(&modules, None, None, false);
+        return seed_modules(&modules, None, None, true);
     }
 
     Ok(0)
@@ -253,24 +281,42 @@ fn ran_module_migrations(modules: &[Local], ran: &[Ran]) -> laravel::Result<Vec<
     Ok(targets)
 }
 
+/// Ask before undoing migrations in production, as the framework's own `migrate` does.
+async fn confirmed(force: bool, console: &mut Console) -> laravel::Result<bool> {
+    if force || !laravel::config().app.env.is_production() {
+        return Ok(true);
+    }
+
+    console.warn("The application is in production.");
+    let confirmed = console
+        .confirm("Are you sure you want to run this command?")
+        .default(false)
+        .await?;
+    if !confirmed {
+        console.info("Command cancelled.");
+    }
+
+    Ok(confirmed)
+}
+
 /// Undo migrations by dropping the tables they created and forgetting that they ran.
 ///
 /// Migrations have no `down` step, so only migrations that just create tables can be undone.
-async fn undo(targets: Vec<Target>, force: bool, console: &mut Console) -> laravel::Result<u8> {
+async fn undo(targets: Vec<Target>, forget: bool, console: &mut Console) -> laravel::Result<u8> {
     if targets.is_empty() {
         console.info("Nothing to undo.");
         return Ok(0);
     }
 
     let irreversible: Vec<_> = targets.iter().filter(|target| !is_reversible(&target.source)).collect();
-    if !irreversible.is_empty() && !force {
+    if !irreversible.is_empty() && !forget {
         for target in &irreversible {
             console.error(format!(
                 "`{}` changes existing tables or runs SQL, so it can't be undone.",
                 target.name
             ));
         }
-        console.info("Write a new migration to reverse it, or pass `--force` to forget it without undoing it.");
+        console.info("Write a new migration to reverse it, or pass `--forget` to forget it without undoing it.");
         return Ok(1);
     }
 

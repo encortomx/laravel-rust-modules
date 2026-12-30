@@ -155,7 +155,7 @@ Every generator takes the name, then the module, which you may leave out after `
 
 - **New modules need a rebuild.** Modules compile into the binary; `laravel dev` rebuilds for you. Enabling or disabling only needs a restart.
 - **Dependencies between modules go one way.** Cargo forbids cycles: if Enrollment depends on Students, Students can't name Enrollment's types. The app's `User` lives in the app crate, which modules can't import; generated policies and notifications use `MODULES_USER_MODEL` (default `crate::models::User`), so put shared models such as `User` in a module that others depend on.
-- **Migrations are forward-only.** Rollback, reset, refresh, and fresh undo a module's migrations by dropping the tables they created. They refuse migrations that alter tables or run SQL, since there's no `down` to run; `--force` forgets those without undoing them.
+- **Migrations are forward-only.** Rollback, reset, refresh, and fresh undo a module's migrations by dropping the tables they created. They refuse migrations that alter tables or run SQL, since there's no `down` to run; `--forget` forgets those without undoing them. In production they ask first, like `migrate`; `--force` skips the question.
 - **Not ported:** `module:lang` and `module:publish-translation` (the framework has no translations), Laravel Mix, Vapor, and the actuator health indicator. Module pages build with the app's Vite config, so there's no per-module `vite.config.js`.
 
 ## Developing
