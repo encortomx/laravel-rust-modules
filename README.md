@@ -29,14 +29,13 @@ cargo add laravel-rust-modules --git https://github.com/juliusarvyll/laravel-rus
 
 Then make five one-time changes.
 
-**1. `Cargo.toml`**: make the application a workspace that includes `Modules/*`, share the dependencies that modules use, and add the marker line that `module:make` writes after:
+**1. `Cargo.toml`**: make the application a workspace, share the dependencies that modules use, and add the marker line that `module:make` writes after:
 
 ```toml
 [workspace]
-members = ["Modules/*"]
 
 [workspace.dependencies]
-laravel-rust = { version = "0.2", features = ["database-sqlite"] }  # your app's features
+laravel-rust = { version = "0.7", features = ["database-sqlite"] }  # your app's features
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"

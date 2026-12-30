@@ -45,11 +45,8 @@ pub async fn setup(console: &mut Console, config: Section<ModulesConfig>) -> lar
             DEPENDENCY_MARKER.trim_end()
         ));
     }
-    if !manifest.contains(&format!("\"{}/*\"", config.path)) {
-        console.warn(format!(
-            "Add `\"{}/*\"` to `[workspace] members` in `Cargo.toml`.",
-            config.path
-        ));
+    if !manifest.lines().any(|line| line.trim() == "[workspace]") {
+        console.warn("Add a `[workspace]` table to `Cargo.toml`, so modules share the application's dependencies.");
     }
 
     console.success("Modules are set up.");
