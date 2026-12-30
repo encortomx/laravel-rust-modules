@@ -23,7 +23,7 @@ pub async fn setup(console: &mut Console, config: Section<ModulesConfig>) -> lar
     fs::create_dir_all(&config.path)?;
 
     if !Path::new(&config.statuses_file).exists() {
-        statuses(&config).write(&config.statuses_file)?;
+        statuses(&config)?.write(&config.statuses_file)?;
         console.success(format!("Created `{}`.", config.statuses_file));
     }
 
@@ -86,6 +86,8 @@ pub async fn make(
         _ => (true, true),
     };
 
+    let mut statuses = statuses(&config)?;
+
     for name in names {
         let module = Local::named(&name, &config);
 
@@ -108,7 +110,6 @@ pub async fn make(
         scaffold(&module, web, api, &config)?;
         register(&module, &config)?;
 
-        let mut statuses = statuses(&config);
         statuses.set(&module.name, !disabled);
         statuses.write(&config.statuses_file)?;
         ModuleCreated {
@@ -257,7 +258,7 @@ pub async fn list(
     console: &mut Console,
     config: Section<ModulesConfig>,
 ) -> laravel::Result<u8> {
-    let statuses = statuses(&config);
+    let statuses = statuses(&config)?;
     let mut rows = Vec::new();
 
     for module in installed(&config)? {
@@ -337,7 +338,7 @@ async fn toggle(names: &[String], enabled: bool, console: &mut Console, config: 
     };
 
     let all = installed(config)?;
-    let mut statuses = statuses(config);
+    let mut statuses = statuses(config)?;
 
     for module in modules {
         let manifest = read_manifest(&module);
@@ -414,6 +415,8 @@ pub async fn delete(
         return Ok(1);
     };
 
+    let mut statuses = statuses(&config)?;
+
     let question = format!("Delete `{}` and all of its files?", module.path().display());
     if !force && !console.confirm(question).default(false).await? {
         return Ok(1);
@@ -428,7 +431,6 @@ pub async fn delete(
     unregister(&module, &config)?;
     fs::remove_dir_all(module.path())?;
 
-    let mut statuses = statuses(&config);
     statuses.remove(&module.name);
     statuses.write(&config.statuses_file)?;
 

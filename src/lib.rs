@@ -63,6 +63,8 @@ impl ServiceProvider for ModulesServiceProvider {
     }
 
     async fn boot(&self, _app: &Container) -> laravel::Result<()> {
+        self.modules.check_statuses()?;
+
         for module in self.modules.enabled() {
             ModuleRegistered {
                 module: module.name().to_owned(),

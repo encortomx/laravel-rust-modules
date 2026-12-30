@@ -85,13 +85,13 @@ fn modules_missing_from_the_statuses_file_are_enabled() {
     std::fs::create_dir_all(&dir).unwrap();
     let file = dir.join("modules_statuses.json");
 
-    let mut statuses = Statuses::read(&file);
+    let mut statuses = Statuses::read(&file).unwrap();
     assert!(statuses.is_enabled("Students"));
 
     statuses.set("Students", false);
     statuses.write(&file).unwrap();
 
-    let statuses = Statuses::read(&file);
+    let statuses = Statuses::read(&file).unwrap();
     assert!(!statuses.is_enabled("Students"));
     assert!(statuses.is_enabled("Institution"));
     assert_eq!(

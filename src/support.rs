@@ -131,7 +131,7 @@ pub fn used(config: &ModulesConfig) -> Option<String> {
         .filter(|name| !name.is_empty())
 }
 
-pub fn statuses(config: &ModulesConfig) -> Statuses {
+pub fn statuses(config: &ModulesConfig) -> laravel::Result<Statuses> {
     Statuses::read(&config.statuses_file)
 }
 

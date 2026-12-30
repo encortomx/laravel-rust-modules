@@ -1,23 +1,36 @@
 use std::collections::BTreeMap;
 use std::fs;
+use std::io::ErrorKind;
 use std::path::Path;
 
 use serde::Serialize;
 
 /// Reads and writes `modules_statuses.json`, like nwidart's `FileActivator`.
 ///
-/// A module missing from the file, or a missing file, counts as enabled.
+/// A module missing from the file, or a missing file, counts as enabled. A file that can't be read
+/// or parsed is an error, so a damaged one never enables the modules it was keeping off.
 #[derive(Debug, Clone, Default)]
 pub struct Statuses(BTreeMap<String, bool>);
 
 impl Statuses {
-    pub fn read(path: impl AsRef<Path>) -> Self {
-        let statuses = fs::read_to_string(path)
-            .ok()
-            .and_then(|json| serde_json::from_str(&json).ok())
-            .unwrap_or_default();
+    pub fn read(path: impl AsRef<Path>) -> laravel::Result<Self> {
+        let path = path.as_ref();
+        let unreadable = |error: String| {
+            laravel::Error::msg(format!(
+                "Could not read module statuses from `{}`: {error}",
+                path.display()
+            ))
+        };
 
-        Self(statuses)
+        let json = match fs::read_to_string(path) {
+            Ok(json) => json,
+            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Self::default()),
+            Err(error) => return Err(unreadable(error.to_string())),
+        };
+
+        serde_json::from_str(&json)
+            .map(Self)
+            .map_err(|error| unreadable(error.to_string()))
     }
 
     pub fn write(&self, path: impl AsRef<Path>) -> laravel::Result<()> {

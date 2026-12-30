@@ -131,14 +131,30 @@ pub struct Modules {
     modules: Vec<Module>,
     root: PathBuf,
     statuses_file: PathBuf,
+    statuses_error: Option<String>,
 }
 
 impl Modules {
     /// The compiled modules, with their status read from the statuses file.
     pub fn load(compiled: Vec<Compiled>) -> Self {
-        let root = PathBuf::from(env_or("MODULES_PATH", "Modules"));
-        let statuses_file = PathBuf::from(env_or("MODULES_STATUSES_FILE", "modules_statuses.json"));
-        let statuses = Statuses::read(&statuses_file);
+        Self::load_from(
+            compiled,
+            env_or("MODULES_PATH", "Modules"),
+            env_or("MODULES_STATUSES_FILE", "modules_statuses.json"),
+        )
+    }
+
+    /// Like [`Modules::load`], with the modules folder and statuses file given.
+    ///
+    /// When the statuses file is damaged, every module is disabled and the application refuses to
+    /// boot with [`ModulesServiceProvider`](crate::ModulesServiceProvider).
+    pub fn load_from(compiled: Vec<Compiled>, root: impl Into<PathBuf>, statuses_file: impl Into<PathBuf>) -> Self {
+        let root = root.into();
+        let statuses_file = statuses_file.into();
+        let (statuses, statuses_error) = match Statuses::read(&statuses_file) {
+            Ok(statuses) => (Some(statuses), None),
+            Err(error) => (None, Some(error.to_string())),
+        };
 
         let modules = compiled
             .into_iter()
@@ -149,7 +165,9 @@ impl Modules {
                 });
 
                 Module {
-                    enabled: statuses.is_enabled(compiled.name),
+                    enabled: statuses
+                        .as_ref()
+                        .is_some_and(|statuses| statuses.is_enabled(compiled.name)),
                     path: root.join(compiled.name),
                     crate_name: compiled.crate_name.to_owned(),
                     manifest,
@@ -161,6 +179,14 @@ impl Modules {
             modules,
             root,
             statuses_file,
+            statuses_error,
+        }
+    }
+
+    pub(crate) fn check_statuses(&self) -> laravel::Result<()> {
+        match &self.statuses_error {
+            Some(error) => Err(laravel::Error::msg(error.clone())),
+            None => Ok(()),
         }
     }
 
@@ -272,7 +298,7 @@ impl Modules {
     }
 
     fn set_status(&self, module: &str, enabled: bool) -> laravel::Result<()> {
-        let mut statuses = Statuses::read(&self.statuses_file);
+        let mut statuses = Statuses::read(&self.statuses_file)?;
         statuses.set(module, enabled);
         statuses.write(&self.statuses_file)
     }
